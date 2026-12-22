@@ -108,7 +108,7 @@ node_network_transmit_bytes_total{device="eth0"} ${transmitted}
 ${speed}
 `;
 
-test("a Link sends only up, bw-up and bw-down: percentages of its interface speed, over the time between scrapes", async () => {
+test("a Link sends only up, its bandwidth as percentages of the interface speed, and its speeds, between scrapes", async () => {
   // 1 Gbit/s is 125,000,000 bytes a second. In 10 seconds, 500,000,000 bytes came in (40%) and 125,000,000 went out (10%).
   const speed = 'node_network_speed_bytes{device="eth0"} 125000000';
   const { fetch, posted } = fakeNetwork([
@@ -124,11 +124,19 @@ test("a Link sends only up, bw-up and bw-down: percentages of its interface spee
 
   expect(posted.map((post) => post.batch)).toEqual([
     { wan1: { up: { value: true } } },
-    { wan1: { up: { value: true }, "bw-down": { value: 40, unit: "%" }, "bw-up": { value: 10, unit: "%" } } },
+    {
+      wan1: {
+        up: { value: true },
+        "bw-down": { value: 40, unit: "%" },
+        "bw-up": { value: 10, unit: "%" },
+        "↑": { value: 100, unit: "Mbit/s" },
+        "↓": { value: 400, unit: "Mbit/s" },
+      },
+    },
   ]);
 });
 
-test("a Link whose interface has no speed is a config error, and its bandwidth is not guessed", async () => {
+test("a Link whose interface has no speed is a config error: its speeds are sent, its percentages not guessed", async () => {
   const { fetch, posted } = fakeNetwork([
     interfaceScrape(1000, 2000, ""),
     interfaceScrape(500_001_000, 125_002_000, ""),
@@ -141,7 +149,9 @@ test("a Link whose interface has no speed is a config error, and its bandwidth i
   const errors = await poller.pollOnce();
 
   expect(errors).toEqual(["wan1: interface eth0 has no speed in the scrape"]);
-  expect(posted[1]!.batch).toEqual({ wan1: { up: { value: true } } });
+  expect(posted[1]!.batch).toEqual({
+    wan1: { up: { value: true }, "↑": { value: 100, unit: "Mbit/s" }, "↓": { value: 400, unit: "Mbit/s" } },
+  });
 });
 
 test("a speed of zero or less is the missing-speed error for that Link alone", async () => {
@@ -162,7 +172,7 @@ targets:
     time = 10_000;
     expect(await poller.pollOnce()).toEqual(["wan1: interface eth0 has no speed in the scrape"]);
     expect(posted[1]!.batch).toMatchObject({ wan1: { up: { value: true } }, web01: { ram: { value: 60 } } });
-    expect(Object.keys((posted[1]!.batch as Record<string, object>)["wan1"]!)).toEqual(["up"]);
+    expect(Object.keys((posted[1]!.batch as Record<string, object>)["wan1"]!)).toEqual(["up", "↑", "↓"]);
   }
 });
 
@@ -285,7 +295,13 @@ targets:
     // At 5 s nothing is due; at 10 s the disk, every 30 s, is not. 5 of 10 CPU seconds were idle; 2000 bytes in 10 s of 1000 a second.
     {
       win: { up: { value: true }, cpu: percent(50), memory: percent(75), temp: { value: 41, unit: "C" } },
-      wan1: { up: { value: true }, "bw-down": percent(20), "bw-up": percent(0) },
+      wan1: {
+        up: { value: true },
+        "bw-down": percent(20),
+        "bw-up": percent(0),
+        "↑": { value: 0, unit: "Mbit/s" },
+        "↓": { value: 0, unit: "Mbit/s" },
+      },
     },
   ]);
 });
@@ -392,6 +408,12 @@ targets:
 
   expect(posted[1]).toEqual({
     mac: { up: { value: true }, ram: { value: 70, unit: "%" }, "disk./": { value: 75, unit: "%" } },
-    lan: { up: { value: true }, "bw-down": { value: 10, unit: "%" }, "bw-up": { value: 0, unit: "%" } },
+    lan: {
+      up: { value: true },
+      "bw-down": { value: 10, unit: "%" },
+      "bw-up": { value: 0, unit: "%" },
+      "↑": { value: 0, unit: "Mbit/s" },
+      "↓": { value: 100, unit: "Mbit/s" },
+    },
   });
 });

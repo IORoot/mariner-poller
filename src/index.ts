@@ -57,7 +57,7 @@ const DEFAULT_TIMEOUT_S = 10;
 const HOST_METRICS: readonly MetricMapping[] = [{ calculate: "cpu" }, { calculate: "ram" }, { calculate: "disk" }];
 const LINK_METRICS: readonly MetricMapping[] = [{ calculate: "bandwidth" }];
 /** The names a mapping can't take: they drive the dot and a Link's line. */
-const RESERVED: readonly string[] = [UP, BW_UP, BW_DOWN];
+const RESERVED: readonly string[] = [UP, BW_UP, BW_DOWN, "↑", "↓"];
 
 /** A config that cannot be used. Its message starts with the line at fault. */
 export class ConfigError extends Error {}
@@ -261,19 +261,17 @@ const interfaceOf = (samples: readonly Sample[], name: string, at: number): Inte
   return { at, received, transmitted, speed: on("node_network_speed_bytes", "windows_net_current_bandwidth_bytes") };
 };
 
-/** The percentage of an interface's speed used each way between two readings; undefined if no time has passed or a counter went back. */
-const bandwidthPercents = (
-  before: InterfaceReading,
-  after: InterfaceReading,
-  speed: number,
-): Record<string, number> | undefined => {
+/** The bytes a second each way between two readings; undefined if no time has passed or a counter went back. */
+const rates = (before: InterfaceReading, after: InterfaceReading): { up: number; down: number } | undefined => {
   const seconds = (after.at - before.at) / 1000;
-  const received = after.received - before.received;
-  const transmitted = after.transmitted - before.transmitted;
-  if (seconds <= 0 || received < 0 || transmitted < 0) return undefined;
-  const capacity = seconds * speed;
-  return { [BW_DOWN]: percent(received, capacity), [BW_UP]: percent(transmitted, capacity) };
+  const up = after.transmitted - before.transmitted;
+  const down = after.received - before.received;
+  if (seconds <= 0 || up < 0 || down < 0) return undefined;
+  return { up: up / seconds, down: down / seconds };
 };
+
+/** Bytes a second as Mbit/s to one decimal place, shown beside an arrow for its direction. */
+const speedOf = (bytes: number): LiveValue => ({ value: Math.round((bytes * 8) / 100_000) / 10, unit: "Mbit/s" });
 
 export interface PollerOptions {
   readonly config: PollerConfig;
@@ -378,10 +376,21 @@ export const createPoller = ({ config: initial, fetch, now = () => Date.now() }:
         if (reading === undefined) return problem(`interface ${device} is not in the scrape`);
         const before = state.interfaces.get(key);
         state.interfaces.set(key, reading);
+        const rate = before && rates(before, reading);
+        const speeds: [string, LiveValue][] = rate
+          ? [
+              ["↑", speedOf(rate.up)],
+              ["↓", speedOf(rate.down)],
+            ]
+          : [];
         // An exporter reports zero or less for a speed it doesn't know.
         const speed = target.speed === undefined ? reading.speed : (target.speed * 1_000_000) / 8;
-        if (speed === undefined || !(speed > 0)) return problem(`interface ${device} has no speed in the scrape`);
-        return percents((before && bandwidthPercents(before, reading, speed)) ?? {});
+        if (speed === undefined || !(speed > 0)) {
+          problems.push(`${target.id}: interface ${device} has no speed in the scrape`);
+          return speeds;
+        }
+        const shares = rate && { [BW_DOWN]: percent(rate.down, speed), [BW_UP]: percent(rate.up, speed) };
+        return [...percents(shares ?? {}), ...speeds];
       }
       default: {
         const metric = mapping.metric!;
