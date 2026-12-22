@@ -7,7 +7,7 @@ import { BW_DOWN, BW_UP, DEFAULT_POLL_INTERVAL, TOKEN_HEADER, UP } from "./proto
 import { isMap, isSeq, parseDocument, type Node, type YAMLMap, type YAMLSeq } from "yaml";
 
 /** The calculations built in, each from the metrics `node_exporter` or `windows_exporter` has for it. */
-const CALCULATIONS = ["cpu", "ram", "disk", "bandwidth"] as const;
+const CALCULATIONS = ["cpu", "ram", "disk", "uptime", "bandwidth"] as const;
 export type Calculation = (typeof CALCULATIONS)[number];
 
 /** One thing a target reports: either a built-in calculation or an exporter metric sent as it is. */
@@ -54,7 +54,12 @@ export interface PollerConfig {
 }
 
 const DEFAULT_TIMEOUT_S = 10;
-const HOST_METRICS: readonly MetricMapping[] = [{ calculate: "cpu" }, { calculate: "ram" }, { calculate: "disk" }];
+const HOST_METRICS: readonly MetricMapping[] = [
+  { calculate: "cpu" },
+  { calculate: "ram" },
+  { calculate: "disk" },
+  { calculate: "uptime" },
+];
 const LINK_METRICS: readonly MetricMapping[] = [{ calculate: "bandwidth" }];
 /** The names a mapping can't take: they drive the dot and a Link's line. */
 const RESERVED: readonly string[] = [UP, BW_UP, BW_DOWN, "↑", "↓"];
@@ -167,6 +172,22 @@ const valueOf = (
     if (found) return found.value;
   }
   return undefined;
+};
+
+/**
+ * How long since the machine booted, as `3d 4h`. Days come first and are always written, so that
+ * uptimes sorted as text, with the numbers in them compared as numbers, are in order.
+ */
+const uptimeOf = (samples: readonly Sample[], now: number): string | undefined => {
+  const booted = valueOf(samples, [
+    "node_boot_time_seconds",
+    "windows_system_boot_time_timestamp_seconds",
+    "windows_system_boot_time_timestamp",
+    "windows_system_system_up_time",
+  ]);
+  if (booted === undefined) return undefined;
+  const hours = Math.max(0, Math.floor((now / 1000 - booted) / 3600));
+  return `${Math.floor(hours / 24)}d ${hours % 24}h`;
 };
 
 /** Seconds each CPU mode has accumulated, summed over every CPU. */
@@ -356,6 +377,10 @@ export const createPoller = ({ config: initial, fetch, now = () => Date.now() }:
       case "ram": {
         const ram = ramPercent(samples);
         return ram === undefined ? missing("ram") : percents({ [name ?? "ram"]: ram });
+      }
+      case "uptime": {
+        const uptime = uptimeOf(samples, now());
+        return uptime === undefined ? missing("uptime") : [[name ?? "uptime", { value: uptime }]];
       }
       case "disk": {
         const disks = Object.entries(diskPercents(samples, mapping.mount));

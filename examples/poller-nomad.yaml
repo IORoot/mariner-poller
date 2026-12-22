@@ -11,6 +11,7 @@ targets:
     metrics:
       - calculate: cpu
       - calculate: ram
+      - calculate: uptime
       - { calculate: disk, mount: /, name: disk.system }
       - { calculate: disk, mount: /Volumes/Data, name: disk.data }
   # en0's traffic. macOS reports no interface speed, so give it in Mbit/s.

@@ -176,6 +176,19 @@ targets:
   }
 });
 
+test("uptime is the time since the exporter's boot time, in days and hours", async () => {
+  const { fetch, posted } = fakeNetwork(["node_boot_time_seconds 1000\n"]);
+  const poller = createPoller({
+    config,
+    fetch: fetch as typeof globalThis.fetch,
+    now: () => (1000 + 76 * 3600) * 1000,
+  });
+
+  await poller.pollOnce();
+
+  expect(posted[0]!.batch).toEqual({ web01: { up: { value: true }, uptime: { value: "3d 4h" } } });
+});
+
 test("a refused update and each unknown id in the reply are reported", async () => {
   const answers = [
     new Response("unauthorised", { status: 401 }),
@@ -362,7 +375,7 @@ targets:
     metrics:
       - ${mappings}
 `);
-  expect(target("calculate: swap")).toThrow(/line 8: calculate is one of cpu, ram, disk, bandwidth/);
+  expect(target("calculate: swap")).toThrow(/line 8: calculate is one of cpu, ram, disk, uptime, bandwidth/);
   expect(target("metric: node_load1")).toThrow(/line 8: a metric needs a name/);
   expect(target("calculate: bandwidth")).toThrow(/line 8: bandwidth needs the target's interface/);
 });
