@@ -28,7 +28,7 @@ A Link target sends `bw-up` and `bw-down`, the percentage of the interface's spe
 | `timeout` | top | Seconds before a scrape or post is given up (10) |
 | `id`, `host`, `port` | target | The diagram id, and where its exporter is |
 | `interface` | target | Makes it a Link target: sends `bw-up`, `bw-down`, `↑` and `↓` for this network device (or `nic`), and only those |
-| `metrics` | target | What to send. Without it: `cpu`, `ram` and every disk, or the bandwidth of a Link target |
+| `metrics` | target | What to send. Without it: `cpu`, `ram`, `uptime` and every disk, or the bandwidth of a Link target |
 
 Each entry of `metrics` is either a built-in calculation or an exporter metric sent as it is:
 
@@ -36,6 +36,7 @@ Each entry of `metrics` is either a built-in calculation or an exporter metric s
 metrics:
   - calculate: cpu                      # percentage busy
   - { calculate: ram, name: memory }    # percentage in use
+  - calculate: uptime                   # time since boot, as 3d 4h
   - calculate: disk                     # disk.<mount point> or disk.C:, for each
   - { calculate: disk, mount: "C:" }    # one drive only
   - { metric: node_load1, name: load }
