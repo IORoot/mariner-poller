@@ -15,8 +15,11 @@ The examples expect a Mariner update server on `127.0.0.1:8787` with the token `
 
 - `examples/poller.yaml` polls a fake exporter on port 9100. Run it with `pnpm fake-exporter`; its CPU is always 42% busy and `eth0` runs 80% full downwards.
 - `examples/poller-mac.yaml` polls a real `node_exporter` on this Mac: `brew install node_exporter`, then `node_exporter --web.listen-address=127.0.0.1:9101`. macOS reports no interface speed, so the Link target gives it as `speed`, in Mbit/s.
+- `examples/poller-nomad.yaml` sends this Mac to the playground's Nomad template: CPU, RAM and drives to `home-client`, and `en0`'s speeds to `home-client-cable`. It reads `node_exporter` on port 9100: `node_exporter --web.listen-address=127.0.0.1:9100`. Switch on Live data in the playground's settings, then run `pnpm poller examples/poller-nomad.yaml`.
 
 ## Config
+
+A Link target sends `bw-up` and `bw-down`, the percentage of the interface's speed in use each way, and `↑` and `↓`, the data sent and received in Mbit/s. The speeds are sent even when the interface's speed is unknown.
 
 | Key | Where | Says |
 |---|---|---|
@@ -24,7 +27,7 @@ The examples expect a Mariner update server on `127.0.0.1:8787` with the token `
 | `interval` | top, target, metric | Seconds between readings (30); the nearest one wins |
 | `timeout` | top | Seconds before a scrape or post is given up (10) |
 | `id`, `host`, `port` | target | The diagram id, and where its exporter is |
-| `interface` | target | Makes it a Link target: sends `bw-up` and `bw-down` for this network device (or `nic`), and only those |
+| `interface` | target | Makes it a Link target: sends `bw-up`, `bw-down`, `↑` and `↓` for this network device (or `nic`), and only those |
 | `metrics` | target | What to send. Without it: `cpu`, `ram` and every disk, or the bandwidth of a Link target |
 
 Each entry of `metrics` is either a built-in calculation or an exporter metric sent as it is:
