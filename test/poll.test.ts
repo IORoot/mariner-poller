@@ -355,6 +355,158 @@ targets:
   });
 });
 
+test.each(["host", "port", "removed"])(
+  "reload resets CPU history when a target is %s, even with an old scrape in flight",
+  async (change) => {
+    const replacementScrape = secondScrape.replaceAll("1030", "1060").replaceAll("170", "240");
+    const { fetch, posted } = fakeNetwork([firstScrape, replacementScrape]);
+    let release!: (response: Response) => void;
+    let defer = false;
+    const network = async (url: string | URL, init?: RequestInit) => {
+      if (defer && init?.method !== "POST") {
+        defer = false;
+        return new Promise<Response>((resolve) => {
+          release = resolve;
+        });
+      }
+      return fetch(url, init);
+    };
+    let time = 0;
+    const poller = createPoller({ config, fetch: network as typeof globalThis.fetch, now: () => time });
+    await poller.pollOnce();
+    time = 30_000;
+    defer = true;
+    const pending = poller.pollOnce();
+    const target = config.targets[0]!;
+    const next = {
+      ...config,
+      targets: [{ ...target, ...(change === "host" ? { host: "new.lan" } : change === "port" ? { port: 9101 } : {}) }],
+    };
+    poller.reload(change === "removed" ? { ...config, targets: [] } : next);
+    if (change === "removed") poller.reload(next);
+    release(new Response(secondScrape));
+    await pending;
+    // The replacement is due immediately, with no baseline from the old scrape.
+    await poller.pollOnce();
+    expect(posted).toHaveLength(3);
+    expect(posted[2]!.batch).toMatchObject({ web01: { up: { value: true } } });
+    expect((posted[2]!.batch as Record<string, Record<string, unknown>>).web01).not.toHaveProperty("cpu");
+  },
+);
+
+test("changing a Link interface resets its bandwidth history", async () => {
+  const speed = 'node_network_speed_bytes{device="eth0"} 125000000';
+  const { fetch, posted } = fakeNetwork([
+    interfaceScrape(1000, 2000, speed),
+    interfaceScrape(500_001_000, 125_002_000, speed).replaceAll("eth0", "eth1"),
+  ]);
+  const poller = createPoller({ config: linkConfig, fetch: fetch as typeof globalThis.fetch, now: () => 0 });
+  await poller.pollOnce();
+  poller.reload({ ...linkConfig, targets: [{ ...linkConfig.targets[0]!, interface: "eth1" }] });
+  await poller.pollOnce();
+  expect(posted.map((post) => post.batch)).toEqual([
+    { wan1: { up: { value: true } } },
+    { wan1: { up: { value: true } } },
+  ]);
+});
+
+test("reload keeps an in-flight cycle's destination, token and timeout", async () => {
+  let release!: (response: Response) => void;
+  let postedUrl: string | undefined;
+  let postedInit: RequestInit | undefined;
+  const fetch = async (url: string | URL, init?: RequestInit) => {
+    if (init?.method === "POST") {
+      postedUrl = String(url);
+      postedInit = init;
+      return Response.json({ rejected: [] });
+    }
+    return new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+  };
+  const poller = createPoller({ config, fetch: fetch as typeof globalThis.fetch });
+  const pending = poller.pollOnce();
+  poller.reload({ ...config, endpoint: "http://new.test/update", token: "new-token", timeout: 0.01 });
+  release(new Response(firstScrape));
+  expect(await pending).toEqual([]);
+  expect(postedUrl).toBe(config.endpoint);
+  expect((postedInit!.headers as Record<string, string>)["x-mariner-token"]).toBe(config.token);
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  expect(postedInit!.signal!.aborted).toBe(false);
+});
+
+test.each([
+  ["endpoint", '""'],
+  ["endpoint", "not-a-url"],
+  ["endpoint", "ftp://mariner.test/update"],
+  ["token", '""'],
+  ["token", '"   "'],
+  ["token", '"bad\\nheader"'],
+  ["endpoint", "http://user:password@mariner.test/update"],
+  ["interval", ".inf"],
+  ["timeout", ".nan"],
+  ["interval", "0"],
+  ["timeout", "-1"],
+  ["timeout", "1e20"],
+])("config rejects invalid %s=%s on its line", (field, value) => {
+  const text = `endpoint: http://mariner.test/update\ntoken: test-token\n${field}: ${value}\ntargets: []\n`;
+  // Replace rather than duplicate required keys.
+  const input =
+    field === "endpoint" || field === "token"
+      ? text
+          .split("\n")
+          .filter((line, index) => index >= 2 || !line.startsWith(`${field}:`))
+          .join("\n")
+      : text;
+  expect(() => parseConfig(input)).toThrow(field === "endpoint" || field === "token" ? /line 2:/ : /line 3:/);
+});
+
+test.each([
+  'id: ""',
+  'host: " "',
+  'host: "bad/host"',
+  "port: -1",
+  "port: 0",
+  "port: 65536",
+  "port: 1.5",
+  "port: .inf",
+  "interface: 123",
+  'interface: ""',
+  "speed: .inf",
+  "speed: .nan",
+  "interval: .inf",
+  "metrics: [123]",
+  "metrics: [null]",
+  "metrics: [[cpu]]",
+  "metrics: [{metric: 123, name: load}]",
+  'metrics: [{metric: "", name: load}]',
+  "metrics: [{calculate: cpu, name: 123}]",
+  'metrics: [{calculate: cpu, name: ""}]',
+  "metrics: [{calculate: disk, mount: 123}]",
+  "metrics: [{metric: load, name: load, unit: 123}]",
+  "metrics: [{metric: load, name: load, labels: []}]",
+  "metrics: [{metric: load, name: load, labels: {zone: 123}}]",
+  "metrics: [{calculate: cpu, interval: .inf}]",
+])("config rejects invalid target fields: %s", (field) => {
+  const overridden = field.split(":")[0];
+  const defaults = ["id: web01", "host: web01.lan", "port: 9100"].filter(
+    (entry) => !entry.startsWith(`${overridden}:`),
+  );
+  expect(() =>
+    parseConfig(
+      `endpoint: http://mariner.test/update\ntoken: test-token\ntargets:\n  - {${[...defaults, field].join(", ")}}\n`,
+    ),
+  ).toThrow(/line 4:/);
+});
+
+test("config accepts fractional seconds, HTTPS, bracketed IPv6 and string labels", () => {
+  expect(
+    parseConfig(
+      `endpoint: https://mariner.test/update\ntoken: test-token\ntimeout: 0.0001\ninterval: 0.5\ntargets:\n  - {id: web, host: "[::1]", port: 65535, metrics: [{metric: load, name: load, labels: {zone: "123"}}]}\n`,
+    ).timeout,
+  ).toBe(0.0001);
+});
+
 test("a malformed config names the line at fault, for a YAML syntax error and for a target missing a field", () => {
   expect(() => parseConfig("endpoint: http://mariner.test/update\ntoken: s3cret\ntargets: [\n")).toThrow(/line 4/);
   expect(() =>

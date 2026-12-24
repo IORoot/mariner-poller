@@ -79,13 +79,28 @@ export const parseConfig = (text: string): PollerConfig => {
     return text.slice(0, offset).split("\n").length;
   };
   const config = doc.toJS() as Partial<PollerConfig>;
-  if (typeof config.endpoint !== "string" || typeof config.token !== "string") {
-    throw new ConfigError(`line ${lineOf(root)}: config needs endpoint and token`);
+  const nonempty = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
+  for (const field of ["endpoint", "token"] as const) {
+    if (!nonempty(config[field]))
+      throw new ConfigError(`line ${lineOf(root.get(field, true) as Node)}: config needs ${field}`);
   }
+  if (!URL.canParse(config.endpoint!) || !["http:", "https:"].includes(new URL(config.endpoint!).protocol))
+    throw new ConfigError(`line ${lineOf(root.get("endpoint", true) as Node)}: endpoint is an HTTP or HTTPS URL`);
+  if (new URL(config.endpoint!).username || new URL(config.endpoint!).password)
+    throw new ConfigError(`line ${lineOf(root.get("endpoint", true) as Node)}: endpoint cannot contain credentials`);
+  if (/[^\t\x20-\x7e\x80-\xff]/.test(config.token!))
+    throw new ConfigError(`line ${lineOf(root.get("token", true) as Node)}: token must be a valid HTTP header value`);
   /** `field` of `map`, if written, must be a number of seconds. */
   const seconds = (map: unknown, fields: { readonly [field: string]: unknown }, field: string) => {
     const value = fields[field];
-    if (value === undefined || (typeof value === "number" && value > 0)) return;
+    if (
+      value === undefined ||
+      (typeof value === "number" &&
+        Number.isFinite(value) &&
+        value > 0 &&
+        value * 1000 <= (field === "timeout" ? 2_147_483_647 : Number.MAX_SAFE_INTEGER))
+    )
+      return;
     throw new ConfigError(`line ${lineOf((map as YAMLMap).get(field, true) as Node)}: ${field} is a number of seconds`);
   };
   seconds(root, config as Record<string, unknown>, "timeout");
@@ -99,13 +114,22 @@ export const parseConfig = (text: string): PollerConfig => {
       throw new ConfigError(`line ${lineOf(at as Node)}: ${why}`);
     };
     const fields = target as Partial<Target> | null;
-    if (typeof fields?.id !== "string" || typeof fields.host !== "string" || typeof fields.port !== "number") {
+    if (!isMap(node) || !nonempty(fields?.id) || !nonempty(fields?.host) || typeof fields?.port !== "number") {
       fail("a target needs id, host and port");
     }
+    if (!Number.isInteger(fields!.port) || fields!.port! < 1 || fields!.port! > 65535)
+      fail("port is an integer from 1 to 65535", node.get("port", true));
+    if (/[\s/?#@\\]/.test(fields!.host!) || !URL.canParse(`http://${fields!.host}:${fields!.port}/metrics`))
+      fail("host is a hostname or IP address (IPv6 needs brackets)", node.get("host", true));
+    if (fields!.interface !== undefined && !nonempty(fields!.interface))
+      fail("interface is a nonempty string", node.get("interface", true));
     if (ids.has(fields!.id!)) fail(`there is already a target "${fields!.id}"`);
     ids.add(fields!.id!);
     seconds(node, fields as Record<string, unknown>, "interval");
-    if (fields!.speed !== undefined && !(typeof fields!.speed === "number" && fields!.speed > 0))
+    if (
+      fields!.speed !== undefined &&
+      !(typeof fields!.speed === "number" && Number.isFinite(fields!.speed) && fields!.speed > 0)
+    )
       fail("speed is a number of Mbit/s");
     if (fields!.metrics === undefined) return;
     const list = node.get("metrics", true);
@@ -114,7 +138,18 @@ export const parseConfig = (text: string): PollerConfig => {
     fields!.metrics.forEach((mapping, at) => {
       const item = (list as unknown as YAMLSeq).items[at];
       const wrong = (why: string) => fail(why, item);
-      const { calculate, metric, name, mount } = (mapping ?? {}) as MetricMapping;
+      if (!isMap(item)) wrong("a mapping is a map");
+      const { calculate, metric, name, mount, unit, labels } = mapping;
+      for (const [field, value] of Object.entries({ metric, name, mount })) {
+        if (value !== undefined && !nonempty(value)) wrong(`${field} is a nonempty string`);
+      }
+      if (unit !== undefined && typeof unit !== "string") wrong("unit is a string");
+      if (
+        labels !== undefined &&
+        (!isMap((item as YAMLMap).get("labels", true)) ||
+          Object.entries(labels).some(([key, value]) => !nonempty(key) || typeof value !== "string"))
+      )
+        wrong("labels is a map of strings");
       if ((calculate === undefined) === (metric === undefined)) wrong("a mapping needs one of calculate and metric");
       if (calculate !== undefined && !CALCULATIONS.includes(calculate))
         wrong(`calculate is one of ${CALCULATIONS.join(", ")}`);
@@ -309,7 +344,7 @@ export interface Poller {
    * being polled. Resolves to what went wrong: config errors, a refused update and unknown ids.
    */
   pollOnce(): Promise<string[]>;
-  /** Replaces the config. Targets are read from it on the next poll; each target's state is kept. */
+  /** Replaces the config for the next poll, keeping history only for unchanged exporters and interfaces. */
   reload(config: PollerConfig): void;
 }
 
@@ -338,11 +373,11 @@ export const createPoller = ({ config: initial, fetch, now = () => Date.now() }:
   };
   /** The targets whose scrape, or its post, has not finished: they are not scraped again until it has. */
   const busy = new Set<string>();
-  const signal = () => AbortSignal.timeout(1000 * (config.timeout ?? DEFAULT_TIMEOUT_S));
+  const signal = (cycle: PollerConfig) => AbortSignal.timeout(Math.ceil(1000 * (cycle.timeout ?? DEFAULT_TIMEOUT_S)));
 
-  const scrape = async (target: Target): Promise<string | undefined> => {
+  const scrape = async (target: Target, cycle: PollerConfig): Promise<string | undefined> => {
     try {
-      const response = await fetch(`http://${target.host}:${target.port}/metrics`, { signal: signal() });
+      const response = await fetch(`http://${target.host}:${target.port}/metrics`, { signal: signal(cycle) });
       return response.ok ? await response.text() : undefined;
     } catch {
       return undefined;
@@ -355,8 +390,8 @@ export const createPoller = ({ config: initial, fetch, now = () => Date.now() }:
     mapping: MetricMapping,
     samples: readonly Sample[],
     problems: string[],
+    state: State,
   ): [string, LiveValue][] => {
-    const state = stateOf(target.id);
     const key = keyOf(mapping);
     const { calculate, name } = mapping;
     const problem = (why: string): [string, LiveValue][] => (problems.push(`${target.id}: ${why}`), []);
@@ -431,9 +466,9 @@ export const createPoller = ({ config: initial, fetch, now = () => Date.now() }:
   };
 
   /** A target's work if anything of it is due: what to read, and how to read it. */
-  const dueOf = (target: Target, at: number) => {
+  const dueOf = (target: Target, at: number, cycle: PollerConfig) => {
     const { asked } = stateOf(target.id);
-    const every = target.interval ?? config.interval ?? DEFAULT_POLL_INTERVAL / 1000;
+    const every = target.interval ?? cycle.interval ?? DEFAULT_POLL_INTERVAL / 1000;
     const isDue = (key: string, seconds: number) => at - (asked.get(key) ?? -Infinity) >= 1000 * seconds - EARLY_MS;
     const mappings = (target.metrics ?? (target.interface === undefined ? HOST_METRICS : LINK_METRICS)).filter(
       (mapping) => isDue(keyOf(mapping), mapping.interval ?? every),
@@ -444,55 +479,71 @@ export const createPoller = ({ config: initial, fetch, now = () => Date.now() }:
   const poll = async (
     { target, mappings }: NonNullable<ReturnType<typeof dueOf>>,
     at: number,
+    cycle: PollerConfig,
     problems: string[],
   ): Promise<LiveBatch[string]> => {
     const state = stateOf(target.id);
     for (const key of ["", ...mappings.map(keyOf)]) state.asked.set(key, at);
-    const exposition = await scrape(target);
+    const exposition = await scrape(target, cycle);
     if (exposition === undefined) {
       state.cpu.clear();
       state.interfaces.clear();
       return { [UP]: { value: false } };
     }
     const samples = samplesOf(exposition);
-    const readings = mappings.flatMap((mapping) => read(target, mapping, samples, problems));
+    const readings = mappings.flatMap((mapping) => read(target, mapping, samples, problems, state));
     // A value that isn't a number would become `null` in JSON and get the whole batch refused.
     const sent = readings.filter(([, { value }]) => typeof value !== "number" || Number.isFinite(value));
     return { [UP]: { value: true }, ...Object.fromEntries(sent) };
   };
 
   /** Posts the batch, and puts on `problems` what Mariner did not take. */
-  const post = async (batch: LiveBatch, problems: string[]) => {
+  const post = async (batch: LiveBatch, problems: string[], cycle: PollerConfig) => {
     try {
-      const response = await fetch(config.endpoint, {
+      const response = await fetch(cycle.endpoint, {
         method: "POST",
-        headers: { "content-type": "application/json", [TOKEN_HEADER]: config.token },
+        headers: { "content-type": "application/json", [TOKEN_HEADER]: cycle.token },
         body: JSON.stringify(batch),
-        signal: signal(),
+        signal: signal(cycle),
       });
       if (!response.ok) return void problems.push(`update refused: ${response.status} ${await response.text()}`);
       const { rejected } = (await response.json()) as LiveReply;
       for (const { id, reason } of rejected) problems.push(`${id}: ${reason}, so Mariner did not apply its values`);
     } catch (error) {
-      problems.push(`could not send to ${config.endpoint}: ${error instanceof Error ? error.message : String(error)}`);
+      problems.push(`could not send to ${cycle.endpoint}: ${error instanceof Error ? error.message : String(error)}`);
     }
   };
 
   return {
     reload(next) {
+      const previous = new Map(config.targets.map((target) => [target.id, target]));
+      const replacements = new Map(next.targets.map((target) => [target.id, target]));
+      for (const id of states.keys()) {
+        const before = previous.get(id);
+        const after = replacements.get(id);
+        if (
+          !before ||
+          !after ||
+          before.host !== after.host ||
+          before.port !== after.port ||
+          before.interface !== after.interface
+        )
+          states.delete(id);
+      }
       config = next;
     },
     async pollOnce() {
+      const cycle = config;
       const at = now();
-      const due = config.targets.flatMap((target) => (busy.has(target.id) ? [] : (dueOf(target, at) ?? [])));
+      const due = cycle.targets.flatMap((target) => (busy.has(target.id) ? [] : (dueOf(target, at, cycle) ?? [])));
       if (due.length === 0) return [];
       for (const { target } of due) busy.add(target.id);
       try {
         const problems: string[] = [];
         const polled = await Promise.all(
-          due.map(async (work) => [work.target.id, await poll(work, at, problems)] as const),
+          due.map(async (work) => [work.target.id, await poll(work, at, cycle, problems)] as const),
         );
-        await post(Object.fromEntries(polled), problems);
+        await post(Object.fromEntries(polled), problems, cycle);
         return problems;
       } finally {
         for (const { target } of due) busy.delete(target.id);
