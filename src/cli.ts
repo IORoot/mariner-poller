@@ -33,7 +33,9 @@ const pollSafely = () =>
   reloadIfChanged()
     .then(() => poller.pollOnce())
     .then(
-      (problems) => problems.forEach((message) => console.error(message)),
+      (problems) => {
+        for (const message of problems) console.error(message);
+      },
       (error: unknown) => console.error(error),
     );
 await pollSafely();
