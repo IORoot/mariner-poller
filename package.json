@@ -15,8 +15,7 @@
     "format": "biome format --write .",
     "format:check": "biome format .",
     "docs:dev": "vitepress dev docs",
-    "docs:build": "vitepress build docs",
-    "docs:deploy": "pnpm docs:build && cd docs/.vitepress/dist && git init -q -b gh-pages && git add -A && git commit -qm 'Deploy docs' && git push -f git@github.com:IORoot/mariner-poller.git gh-pages"
+    "docs:build": "vitepress build docs"
   },
   "dependencies": {
     "yaml": "^2.9.1"
