@@ -97,7 +97,7 @@ When a scrape fails, `up` is the only value sent for that target.
 
 Restarting the poller would throw away its counter history. You don't have to: it re-reads its config file every second and applies any change.
 
-- **A mistake is safe.** The poller prints the line at fault and keeps the last good config.
+- **A mistake is safe.** The poller prints the line at fault and keeps the last good config. There is [one exception](./architecture#known-problems), an undefined YAML alias.
 - **A cycle already running finishes as it began**, with its original endpoint, token and timeout.
 - **History is kept** for each target whose `id`, `host`, `port` and `interface` are unchanged.
 

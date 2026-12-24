@@ -47,6 +47,7 @@ export default defineConfig({
           { text: "Update request", link: "/reference/update-request" },
         ],
       },
+      { text: "Architecture", link: "/architecture" },
       { text: "Changelog", link: "/changelog" },
     ],
     socialLinks: [{ icon: "github", link: repo }],
