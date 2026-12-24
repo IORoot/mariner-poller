@@ -9,6 +9,7 @@
       "**/*.js",
       "**/*.json",
       "!**/dist",
+      "!**/.vitepress/cache",
       "!**/node_modules",
       "!**/diagrams",
       "!**/.scratch"

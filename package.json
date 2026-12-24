@@ -13,7 +13,10 @@
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json",
     "format": "biome format --write .",
-    "format:check": "biome format ."
+    "format:check": "biome format .",
+    "docs:dev": "vitepress dev docs",
+    "docs:build": "vitepress build docs",
+    "docs:deploy": "pnpm docs:build && cd docs/.vitepress/dist && git init -q -b gh-pages && git add -A && git commit -qm 'Deploy docs' && git push -f git@github.com:IORoot/mariner-poller.git gh-pages"
   },
   "dependencies": {
     "yaml": "^2.9.1"
@@ -22,6 +25,7 @@
     "@biomejs/biome": "2.6.12",
     "@types/node": "26.6.12",
     "typescript": "^7.1.2",
+    "vitepress": "1.6.4",
     "vitest": "^5.1.2"
   }
 }

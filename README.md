@@ -2,6 +2,8 @@
 
 Scrapes Prometheus-format exporters on each machine (`node_exporter`, `windows_exporter`), turns the counters into values, and posts one batch per cycle to a [Mariner](https://github.com/IORoot/mariner.js) update endpoint. It is the only part that knows about machines.
 
+Documentation and changelog: https://ioroot.github.io/mariner-poller/
+
 ## Run it
 
 ```sh
@@ -63,3 +65,5 @@ A value read less often than the diagram's stale timeout (60 s by default) looks
 | `pnpm test` | Runs the tests |
 | `pnpm typecheck` | Type-checks the source and tests |
 | `pnpm format:check` | Checks formatting with Biome |
+| `pnpm docs:dev` | Serves the documentation in `docs/` locally |
+| `pnpm docs:deploy` | Builds the documentation and publishes it to GitHub Pages |
