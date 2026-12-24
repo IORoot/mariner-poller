@@ -9,7 +9,7 @@ pnpm install
 pnpm poller examples/poller.yaml
 ```
 
-It reads the YAML file it is given, and again whenever it changes. A config error is reported with the line that caused it, and the last good config keeps running.
+It reads the YAML file it is given, and again whenever it changes. A config error is reported with the line that caused it, and the last good config keeps running. An in-flight cycle finishes with its original endpoint, token and timeout. Counter history is kept only when a target’s id, host, port and interface stay unchanged.
 
 The examples expect a Mariner update server on `127.0.0.1:8787` with the token `dev-token`, and exporters on `127.0.0.1`:
 
@@ -29,6 +29,8 @@ A Link target sends `bw-up` and `bw-down`, the percentage of the interface's spe
 | `id`, `host`, `port` | target | The diagram id, and where its exporter is |
 | `interface` | target | Makes it a Link target: sends `bw-up`, `bw-down`, `↑` and `↓` for this network device (or `nic`), and only those |
 | `metrics` | target | What to send. Without it: `cpu`, `ram`, `uptime` and every disk, or the bandwidth of a Link target |
+
+The endpoint must be an HTTP or HTTPS URL without embedded credentials. Required strings must be nonempty, ports must be integers from 1 to 65535, and intervals, timeouts and speeds must be finite and positive. Timeouts cannot exceed 2,147,483.647 seconds (Node’s timer limit). Metric labels must have string values; quote numeric labels.
 
 Each entry of `metrics` is either a built-in calculation or an exporter metric sent as it is:
 
