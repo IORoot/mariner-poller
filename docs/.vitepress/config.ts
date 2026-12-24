@@ -1,14 +1,21 @@
 import { defineConfig } from "vitepress";
 
 const repo = "https://github.com/IORoot/mariner-poller";
+const base = "/mariner-poller/";
 
 export default defineConfig({
   title: "Mariner Poller",
   description: "Scrapes Prometheus-format exporters and posts their values to a Mariner diagram.",
-  base: "/mariner-poller/",
+  base,
+  head: [
+    ["link", { rel: "icon", href: `${base}favicon.svg`, type: "image/svg+xml" }],
+    ["link", { rel: "icon", href: `${base}favicon-32.png`, type: "image/png", sizes: "32x32" }],
+    ["link", { rel: "apple-touch-icon", href: `${base}apple-touch-icon.png` }],
+  ],
   // Design specs live in docs/superpowers and are not part of the site.
   srcExclude: ["superpowers/**"],
   themeConfig: {
+    logo: { light: "/logo.svg", dark: "/logo-dark.svg", alt: "" },
     nav: [
       { text: "Quick start", link: "/quick-start" },
       { text: "Learn", link: "/learn" },

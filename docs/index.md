@@ -4,6 +4,10 @@ hero:
   name: Mariner Poller
   text: Live machine readings on your Mariner diagrams
   tagline: Scrapes Prometheus-format exporters, turns their counters into values, and posts them to Mariner.
+  image:
+    light: /logo.svg
+    dark: /logo-dark.svg
+    alt: ""
   actions:
     - theme: brand
       text: Quick start
