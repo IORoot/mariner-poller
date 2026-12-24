@@ -2,9 +2,10 @@
  * The poller: scrapes each target's exporter, turns the counters into values, and posts one batch
  * per cycle to Mariner's update endpoint. It is the only thing that knows about machines.
  */
+
+import { isMap, isSeq, type Node, parseDocument, type YAMLMap, type YAMLSeq } from "yaml";
 import type { LiveBatch, LiveReply, LiveValue } from "./protocol.ts";
 import { BW_DOWN, BW_UP, DEFAULT_POLL_INTERVAL, TOKEN_HEADER, UP } from "./protocol.ts";
-import { isMap, isSeq, parseDocument, type Node, type YAMLMap, type YAMLSeq } from "yaml";
 
 /** The calculations built in, each from the metrics `node_exporter` or `windows_exporter` has for it. */
 const CALCULATIONS = ["cpu", "ram", "disk", "uptime", "bandwidth"] as const;
@@ -195,7 +196,7 @@ const samplesOf = (exposition: string): Sample[] =>
 const percent = (part: number, whole: number): number => Math.round((1000 * part) / whole) / 10;
 
 /** The value of the first of `names` the scrape has, with these labels: the exporters rename metrics between versions. */
-const valueOf = (
+const sampleValue = (
   samples: readonly Sample[],
   names: readonly string[],
   labels: Readonly<Record<string, string>> = {},
@@ -214,7 +215,7 @@ const valueOf = (
  * uptimes sorted as text, with the numbers in them compared as numbers, are in order.
  */
 const uptimeOf = (samples: readonly Sample[], now: number): string | undefined => {
-  const booted = valueOf(samples, [
+  const booted = sampleValue(samples, [
     "node_boot_time_seconds",
     "windows_system_boot_time_timestamp_seconds",
     "windows_system_boot_time_timestamp",
@@ -251,13 +252,13 @@ const busyPercent = (before: CpuCounters, after: CpuCounters): number | undefine
 
 /** The percentage of memory in use, from the total and available bytes. */
 const ramPercent = (samples: readonly Sample[]): number | undefined => {
-  const total = valueOf(samples, [
+  const total = sampleValue(samples, [
     "node_memory_MemTotal_bytes",
     "windows_memory_physical_total_bytes",
     "windows_cs_physical_memory_bytes",
     "windows_os_visible_memory_bytes",
   ]);
-  const available = valueOf(samples, [
+  const available = sampleValue(samples, [
     "node_memory_MemAvailable_bytes",
     "windows_memory_available_bytes",
     "windows_memory_physical_free_bytes",
@@ -266,7 +267,7 @@ const ramPercent = (samples: readonly Sample[]): number | undefined => {
   if (total && available !== undefined) return percent(total - available, total);
   // macOS has no "available": what is in use is what Activity Monitor counts, app memory, wired and compressed.
   const [all, internal, purgeable, wired, compressed] = ["total", "internal", "purgeable", "wired", "compressed"].map(
-    (field) => valueOf(samples, [`node_memory_${field}_bytes`]),
+    (field) => sampleValue(samples, [`node_memory_${field}_bytes`]),
   );
   if (!all || internal === undefined || purgeable === undefined || wired === undefined || compressed === undefined)
     return undefined;
@@ -291,7 +292,7 @@ const diskPercents = (samples: readonly Sample[], mount?: string): Record<string
       ? !/^[A-Z]:$/i.test(at ?? "")
       : NOT_A_DRIVE.has(labels.fstype ?? "") || at?.startsWith("/System/Volumes/");
     if (at === undefined || (mount !== undefined ? at !== mount : other)) continue;
-    const free = valueOf(samples, [windows ? "windows_logical_disk_free_bytes" : "node_filesystem_avail_bytes"], {
+    const free = sampleValue(samples, [windows ? "windows_logical_disk_free_bytes" : "node_filesystem_avail_bytes"], {
       [label]: at,
     });
     if (free !== undefined && size > 0) disks[at] = percent(size - free, size);
@@ -310,7 +311,7 @@ interface InterfaceReading {
 /** The counters for one network device; undefined if the scrape has none for it. */
 const interfaceOf = (samples: readonly Sample[], name: string, at: number): InterfaceReading | undefined => {
   const on = (node: string, windows: string) =>
-    valueOf(samples, [node], { device: name }) ?? valueOf(samples, [windows], { nic: name });
+    sampleValue(samples, [node], { device: name }) ?? sampleValue(samples, [windows], { nic: name });
   const received = on("node_network_receive_bytes_total", "windows_net_bytes_received_total");
   const transmitted = on("node_network_transmit_bytes_total", "windows_net_bytes_sent_total");
   if (received === undefined || transmitted === undefined) return undefined;
