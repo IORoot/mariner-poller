@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### New features
+
+- Add a VitePress documentation site with a changelog.
+
+### Changes
+
+- Publish the docs from the docs branch with GitHub Actions.
+
 ## 0.1.0 (2026-12-24)
 
 The first version: live values from Prometheus-format exporters.
