@@ -1,5 +1,11 @@
 # Changelog
 
+<script setup>
+import pkg from "../package.json";
+</script>
+
+Poller {{ pkg.version }} is built with Mariner.js {{ pkg.devDependencies["mariner-js"] }}.
+
 Notable changes to the poller, newest first. There are no numbered releases yet, so changes are listed by date.
 
 ## 24 December 2026
