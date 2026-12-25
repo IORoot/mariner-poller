@@ -4,7 +4,7 @@ on:
     branches: [main]
   # The Changelog workflow's own push starts nothing, so publish after it too.
   workflow_run:
-    workflows: [Changelog]
+    workflows: [Changelog, Update mariner-js]
     types: [completed]
   workflow_dispatch:
 permissions:

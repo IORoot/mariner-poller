@@ -1,0 +1,86 @@
+name: Update mariner-js
+
+# Started by a mariner.js release (repository_dispatch), or by hand with a version. Sets mariner-js to
+# that exact version, runs the checks, and commits to main only if they all pass. If a check fails, main
+# is left as it was and the run fails.
+# Design: IORoot/mariner.js docs/superpowers/specs/2026-12-25-version-display-design.md
+
+on:
+  repository_dispatch:
+    types: [mariner-release]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The mariner-js version to update to, e.g. 0.5.2"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-mariner-js
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Work out the version
+        id: version
+        env:
+          FROM_RELEASE: ${{ github.event.client_payload.version }}
+          FROM_HAND: ${{ inputs.version }}
+        run: |
+          V="${FROM_RELEASE:-$FROM_HAND}"
+          if ! echo "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then echo "$V is not a version such as 0.5.2."; exit 1; fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Set mariner-js to the version
+        env:
+          V: ${{ steps.version.outputs.version }}
+        run: |
+          sed -i "s/\"mariner-js\": \"[^\"]*\"/\"mariner-js\": \"$V\"/" package.json
+          pnpm install --no-frozen-lockfile
+
+      - name: Stop if nothing changed
+        id: changed
+        env:
+          V: ${{ steps.version.outputs.version }}
+        run: |
+          if git diff --quiet -- package.json; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "mariner-js is already $V in this repo, so there was nothing to update." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Show the version in the README and changelog
+        if: steps.changed.outputs.changed == 'true'
+        run: node scripts/mariner-version.mjs write
+
+      - name: Checks
+        if: steps.changed.outputs.changed == 'true'
+        run: pnpm run --if-present typecheck && pnpm test
+
+      - name: Commit to main once the checks pass
+        if: steps.changed.outputs.changed == 'true'
+        env:
+          V: ${{ steps.version.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json pnpm-lock.yaml README.md CHANGELOG.md
+          git commit -m "Update mariner-js to $V"
+          git pull --rebase --autostash origin main
+          git push origin HEAD:main

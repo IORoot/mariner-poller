@@ -1,4 +1,6 @@
 import { expect, test } from "vitest";
+import type { AddressInfo } from "node:net";
+import { createUpdateServer } from "mariner-js/update-server";
 import { createPoller, parseConfig } from "../src/index.ts";
 
 const config = parseConfig(`
@@ -581,4 +583,21 @@ targets:
       "↓": { value: 100, unit: "Mbit/s" },
     },
   });
+});
+
+test("the update server that mariner-js ships accepts the poller's batch", async () => {
+  const server = createUpdateServer({ token: "s3cret" });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}/update`;
+  const scrapes = [firstScrape, secondScrape];
+  const poller = createPoller({
+    config: { ...config, endpoint },
+    fetch: (url, init) =>
+      String(url) === endpoint ? fetch(url, init) : Promise.resolve(new Response(scrapes.shift())),
+    now: ticking(),
+  });
+  // A batch the server refuses, or an id it rejects, would be listed here.
+  expect(await poller.pollOnce()).toEqual([]);
+  expect(await poller.pollOnce()).toEqual([]);
+  server.close();
 });
