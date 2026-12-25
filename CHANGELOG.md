@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-Built with Mariner.js 0.5.2.
+Built with Mariner.js 0.5.3.
 
 ### New features
 
@@ -10,6 +10,7 @@ Built with Mariner.js 0.5.2.
 
 ### Changes
 
+- Updates Mariner.js to 0.5.3.
 - Publish the docs from the docs branch with GitHub Actions.
 
 ## 0.1.0 (2026-12-24)
