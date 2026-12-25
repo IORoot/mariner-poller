@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Built with Mariner.js 0.5.2.
+
 ### New features
 
 - Add a VitePress documentation site with a changelog.
