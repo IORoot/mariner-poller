@@ -66,4 +66,4 @@ A value read less often than the diagram's stale timeout (60 s by default) looks
 | `pnpm typecheck` | Type-checks the source and tests |
 | `pnpm format:check` | Checks formatting with Biome |
 | `pnpm docs:dev` | Serves the documentation in `docs/` locally |
-| `pnpm docs:build` | Builds the documentation. Pushing to the `docs` branch publishes it |
+| `pnpm docs:build` | Builds the documentation. Pushing to `main` publishes it |

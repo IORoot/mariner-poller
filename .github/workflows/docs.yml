@@ -1,7 +1,11 @@
 name: Publish docs
 on:
   push:
-    branches: [docs]
+    branches: [main]
+  # The Changelog workflow's own push starts nothing, so publish after it too.
+  workflow_run:
+    workflows: [Changelog]
+    types: [completed]
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,6 +23,8 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: main
       - uses: pnpm/action-setup@v6
         with:
           version: 10
