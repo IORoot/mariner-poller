@@ -1,6 +1,6 @@
 # mariner-poller
 
-![Poller 0.1.0](https://img.shields.io/badge/Poller-0.1.0-555) ![Mariner.js 0.5.2](https://img.shields.io/badge/Mariner.js-0.5.2-2563eb) <!-- versions -->
+![Poller 0.1.0](https://img.shields.io/badge/Poller-0.1.0-555) ![Mariner.js 0.5.2](https://img.shields.io/badge/Mariner.js-0.5.2-e03a2f) <!-- versions -->
 
 Scrapes Prometheus-format exporters on each machine (`node_exporter`, `windows_exporter`), turns the counters into values, and posts one batch per cycle to a [Mariner](https://github.com/IORoot/mariner.js) update endpoint. It is the only part that knows about machines.
 
