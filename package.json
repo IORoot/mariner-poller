@@ -1,11 +1,31 @@
 {
   "name": "mariner-poller",
-  "version": "0.1.0",
-  "private": true,
+  "version": "0.2.0",
+  "description": "Sends live values from Prometheus-format exporters to Mariner diagrams.",
   "type": "module",
   "license": "MIT",
+  "author": "Andy Pearson",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IORoot/mariner-poller.git"
+  },
+  "homepage": "https://ioroot.github.io/mariner-poller/",
+  "bugs": "https://github.com/IORoot/mariner-poller/issues",
+  "files": [
+    "dist",
+    "examples"
+  ],
   "engines": {
     "node": ">=22.18"
+  },
+  "bin": {
+    "mariner-poller": "src/cli.ts"
+  },
+  "publishConfig": {
+    "access": "public",
+    "bin": {
+      "mariner-poller": "dist/cli.js"
+    }
   },
   "scripts": {
     "poller": "node src/cli.ts",
@@ -15,7 +35,9 @@
     "format": "biome format --write .",
     "format:check": "biome format .",
     "docs:dev": "vitepress dev docs",
-    "docs:build": "vitepress build docs"
+    "docs:build": "vitepress build docs",
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "pnpm run build"
   },
   "dependencies": {
     "yaml": "^2.9.1"

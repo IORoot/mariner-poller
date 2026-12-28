@@ -1,6 +1,6 @@
 # mariner-poller
 
-![Poller 0.1.0](https://img.shields.io/badge/Poller-0.1.0-555) ![Mariner.js 0.7.1](https://img.shields.io/badge/Mariner.js-0.7.1-e03a2f) <!-- versions -->
+![Poller 0.2.0](https://img.shields.io/badge/Poller-0.2.0-555) ![Mariner.js 0.7.1](https://img.shields.io/badge/Mariner.js-0.7.1-e03a2f) <!-- versions -->
 
 Scrapes Prometheus-format exporters on each machine (`node_exporter`, `windows_exporter`), turns the counters into values, and posts one batch per cycle to a [Mariner](https://github.com/IORoot/mariner.js) update endpoint. It is the only part that knows about machines.
 
@@ -8,14 +8,15 @@ Documentation and changelog: https://ioroot.github.io/mariner-poller/
 
 ## Run it
 
+Needs Node 22.18 or later.
+
 ```sh
-pnpm install
-pnpm poller examples/poller.yaml
+npx mariner-poller poller.yaml
 ```
 
 It reads the YAML file it is given, and again whenever it changes. A config error is reported with the line that caused it, and the last good config keeps running. An in-flight cycle finishes with its original endpoint, token and timeout. Counter history is kept only when a target’s id, host, port and interface stay unchanged.
 
-The examples expect a Mariner update server on `127.0.0.1:8787` with the token `dev-token`, and exporters on `127.0.0.1`:
+To try the examples, clone this repository, run `pnpm install`, then `pnpm poller examples/poller.yaml`. They expect a Mariner update server on `127.0.0.1:8787` with the token `dev-token`, and exporters on `127.0.0.1`:
 
 - `examples/poller.yaml` polls a fake exporter on port 9100. Run it with `pnpm fake-exporter`; its CPU is always 42% busy and `eth0` runs 80% full downwards.
 - `examples/poller-mac.yaml` polls a real `node_exporter` on this Mac: `brew install node_exporter`, then `node_exporter --web.listen-address=127.0.0.1:9101`. macOS reports no interface speed, so the Link target gives it as `speed`, in Mbit/s.
@@ -67,5 +68,10 @@ A value read less often than the diagram's stale timeout (60 s by default) looks
 | `pnpm test` | Runs the tests |
 | `pnpm typecheck` | Type-checks the source and tests |
 | `pnpm format:check` | Checks formatting with Biome |
+| `pnpm build` | Compiles the command into `dist/`, as publishing does |
 | `pnpm docs:dev` | Serves the documentation in `docs/` locally |
 | `pnpm docs:build` | Builds the documentation. Pushing to `main` publishes it |
+
+## License
+
+[MIT](LICENSE)

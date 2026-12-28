@@ -1,4 +1,5 @@
-/** Runs the poller as a service: `node cli.ts <config.yaml>` scrapes each target when it is due, reloading the config when its file changes. */
+#!/usr/bin/env node
+/** Runs the poller as a service: `mariner-poller <config.yaml>` scrapes each target when it is due, reloading the config when its file changes. */
 import { readFile } from "node:fs/promises";
 import { ConfigError, createPoller, parseConfig } from "./index.ts";
 
@@ -6,7 +7,7 @@ import { ConfigError, createPoller, parseConfig } from "./index.ts";
 const TICK_MS = 1_000;
 
 const [configPath] = process.argv.slice(2);
-if (!configPath) throw new Error("usage: cli.ts <config.yaml>");
+if (!configPath) throw new Error("usage: mariner-poller <config.yaml>");
 
 let configText = await readFile(configPath, "utf8");
 const poller = createPoller({ config: parseConfig(configText), fetch: globalThis.fetch });

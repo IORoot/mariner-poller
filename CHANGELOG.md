@@ -1,11 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-28)
+
+The poller can now be run from npm.
 
 Built with Mariner.js 0.7.1.
 
 ### New features
 
+- Runs from npm, with `npx mariner-poller poller.yaml`.
 - Add a VitePress documentation site with a changelog.
 
 ### Changes

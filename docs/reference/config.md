@@ -3,7 +3,7 @@
 The poller takes one argument, the path of a YAML file:
 
 ```sh
-pnpm poller poller.yaml
+npx mariner-poller poller.yaml
 ```
 
 It [applies changes](../learn#reload) to the file while it runs.
