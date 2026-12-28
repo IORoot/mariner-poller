@@ -6,7 +6,7 @@ You need Node 22.18 or later, [pnpm](https://pnpm.io), and a checkout of [marine
 
 ## 1. Install the poller
 
-The poller isn't published to npm, so run it from a clone:
+The fake exporter and example config are in the poller's repository, so clone it for this page. With your own config you only need `npx mariner-poller poller.yaml`.
 
 ```sh
 git clone https://github.com/IORoot/mariner-poller.git

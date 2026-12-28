@@ -46,7 +46,7 @@ targets:
     port: 9100
 ```
 
-Save it as `poller.yaml` and run `pnpm poller poller.yaml`. If the poller is already running with that file, saving is enough.
+Save it as `poller.yaml` and run `npx mariner-poller poller.yaml`. If the poller is already running with that file, saving is enough.
 
 ## 4. Choose what to send (optional)
 
