@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 (2026-12-28)
+
+The Nomad example now sends this Mac's readings to the template's Laptop.
 
 Built with Mariner.js 0.8.0.
 
