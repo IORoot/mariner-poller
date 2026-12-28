@@ -20,7 +20,7 @@ To try the examples, clone this repository, run `pnpm install`, then `pnpm polle
 
 - `examples/poller.yaml` polls a fake exporter on port 9100. Run it with `pnpm fake-exporter`; its CPU is always 42% busy and `eth0` runs 80% full downwards.
 - `examples/poller-mac.yaml` polls a real `node_exporter` on this Mac: `brew install node_exporter`, then `node_exporter --web.listen-address=127.0.0.1:9101`. macOS reports no interface speed, so the Link target gives it as `speed`, in Mbit/s.
-- `examples/poller-nomad.yaml` sends this Mac to the playground's Nomad template: CPU, RAM and drives to `home-client`, and `en0`'s speeds to `home-client-cable`. It reads `node_exporter` on port 9100: `node_exporter --web.listen-address=127.0.0.1:9100`. Switch on Live data in the playground's settings, then run `pnpm poller examples/poller-nomad.yaml`.
+- `examples/poller-nomad.yaml` sends this Mac to the playground's Nomad template: CPU, RAM and drives to `nomad-laptop`, and `en0`'s speeds to `nomad-laptop-wifi`. It reads `node_exporter` on port 9100: `node_exporter --web.listen-address=127.0.0.1:9100`. Switch on Live data in the playground's settings, then run `pnpm poller examples/poller-nomad.yaml`.
 
 ## Config
 

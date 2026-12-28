@@ -7,6 +7,7 @@ Built with Mariner.js 0.8.0.
 ### Changes
 
 - Updates Mariner.js to 0.8.0.
+- The Nomad example sends this Mac's readings to the template's Laptop and its Wi-Fi, not to the Client.
 
 ## 0.2.0 (2026-12-28)
 
